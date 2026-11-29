@@ -25,9 +25,9 @@ export class LendingService {
     return this.http.get<ApiResponse<Lending[]>>(this.baseUrl, { params });
   }
 
-  listarPorAluno(studentId: number): Observable<ApiResponse<Lending[]>> {
-    const params = new HttpParams().set('studentId', studentId.toString());
-    return this.http.get<ApiResponse<Lending[]>>(`${this.baseUrl}/my`, { params });
+  // O backend descobre o aluno pelo token (quem esta logado), entao nao precisa mandar o id
+  listarPorAluno(): Observable<ApiResponse<Lending[]>> {
+    return this.http.get<ApiResponse<Lending[]>>(`${this.baseUrl}/my`);
   }
 
   aprovar(id: number): Observable<ApiResponse<Lending>> {

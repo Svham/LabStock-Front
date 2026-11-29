@@ -63,9 +63,9 @@ export class LendingrequestComponent implements OnInit {
   }
 
   carregarProfessores(): void {
-    this.userService.listar().subscribe({
+    this.userService.listarProfessores().subscribe({
       next: (res) => {
-        this.professores = res.data.filter(u => u.role === 'TEACHER');
+        this.professores = res.data;
       },
       error: (err) => console.error('Erro ao carregar professores:', err)
     });

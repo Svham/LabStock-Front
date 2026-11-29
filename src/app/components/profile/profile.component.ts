@@ -3,6 +3,7 @@ import { CommonModule } from '@angular/common';
 import { FormBuilder, FormGroup, ReactiveFormsModule, Validators } from '@angular/forms';
 import { MdbRippleModule } from 'mdb-angular-ui-kit/ripple';
 
+import { Router } from '@angular/router';
 import { AuthService } from '../../services/auth.service';
 import { UserService } from '../../services/user.service';
 import { UpdateProfileRequest } from '../../models/users';
@@ -16,6 +17,7 @@ import { UpdateProfileRequest } from '../../models/users';
 })
 export class ProfileComponent {
   private auth = inject(AuthService);
+  private router = inject(Router);
 
   usuario = this.auth.usuarioLogado();
 
@@ -69,6 +71,14 @@ export class ProfileComponent {
 
     this.userService.atualizarPerfil(this.usuario.id, dados).subscribe({
       next: (res) => {
+        // O token foi gerado com o e-mail antigo e deixa de valer: precisa logar de novo
+        if (res.data.email !== this.usuario?.email) {
+          alert('E-mail alterado com sucesso! Entre novamente com o novo e-mail.');
+          this.auth.logout();
+          this.router.navigate(['/login']);
+          return;
+        }
+
         // Atualiza o usuário guardado no login para o menu mostrar o nome novo
         this.auth.atualizarUsuario({ name: res.data.name, email: res.data.email });
         this.usuario = this.auth.usuarioLogado();

@@ -1,11 +1,13 @@
 import { Injectable } from '@angular/core';
 import { HttpClient } from '@angular/common/http';
 import { Observable, tap } from 'rxjs';
+import { jwtDecode } from 'jwt-decode';
 import { environment } from '../../environments/environment';
-import { LoginRequest, LoginResponse, RegisterRequest, UserResponse } from '../models/auth';
+import { LoginRequest, LoginResponse, RegisterRequest, TokenPayload, UserResponse } from '../models/auth';
 
-// Nome da "gaveta" do localStorage onde o usuário logado fica guardado
-const CHAVE_USUARIO = 'labstock.usuario';
+// Nomes das "gavetas" do localStorage
+const CHAVE_TOKEN = 'token';             // o token JWT (a prova de que o usuario esta logado)
+const CHAVE_USUARIO = 'labstock.usuario'; // nome/email, so para exibir no menu e no perfil
 
 @Injectable({
   providedIn: 'root'
@@ -13,51 +15,68 @@ const CHAVE_USUARIO = 'labstock.usuario';
 export class AuthService {
   private baseUrl = `${environment.apiUrl}/auth`;
 
-  // Usuário logado. Começa lendo o localStorage, para a sessão sobreviver ao F5.
-  private usuario: UserResponse | null = this.lerDoStorage();
+  // Dados de exibicao (nome). Comeca lendo o localStorage, para a sessao sobreviver ao F5.
+  private dadosExibicao: Pick<UserResponse, 'name' | 'email'> | null = this.lerDadosExibicao();
 
   constructor(private http: HttpClient) {}
 
   login(request: LoginRequest): Observable<LoginResponse> {
     return this.http.post<LoginResponse>(`${this.baseUrl}/login`, request).pipe(
       tap((resposta) => {
-        // Só guarda se o backend confirmou o login
-        if (resposta.success) {
-          this.usuario = resposta.data;
-          localStorage.setItem(CHAVE_USUARIO, JSON.stringify(resposta.data));
+        // So guarda se o backend confirmou o login e mandou o token
+        if (resposta.success && resposta.data.token) {
+          localStorage.setItem(CHAVE_TOKEN, resposta.data.token);
+          this.dadosExibicao = { name: resposta.data.name, email: resposta.data.email };
+          localStorage.setItem(CHAVE_USUARIO, JSON.stringify(this.dadosExibicao));
         }
       })
     );
   }
 
-  // Cadastro público: o backend cria o usuário sempre como aluno (STUDENT)
+  // Cadastro publico: o backend cria o usuario sempre como aluno (STUDENT)
   register(request: RegisterRequest): Observable<LoginResponse> {
     return this.http.post<LoginResponse>(`${this.baseUrl}/register`, request);
   }
 
   logout(): void {
-    this.usuario = null;
+    this.dadosExibicao = null;
+    localStorage.removeItem(CHAVE_TOKEN);
     localStorage.removeItem(CHAVE_USUARIO);
   }
 
-  // Atualiza o usuário guardado (ex.: depois de editar o perfil), sem precisar logar de novo
-  atualizarUsuario(dados: Partial<UserResponse>): void {
-    if (!this.usuario) return;
-
-    this.usuario = { ...this.usuario, ...dados };
-    localStorage.setItem(CHAVE_USUARIO, JSON.stringify(this.usuario));
+  getToken(): string | null {
+    return localStorage.getItem(CHAVE_TOKEN);
   }
 
+  // Atualiza o nome guardado (ex.: depois de editar o perfil), sem precisar logar de novo
+  atualizarUsuario(dados: Partial<Pick<UserResponse, 'name' | 'email'>>): void {
+    if (!this.dadosExibicao) return;
+
+    this.dadosExibicao = { ...this.dadosExibicao, ...dados };
+    localStorage.setItem(CHAVE_USUARIO, JSON.stringify(this.dadosExibicao));
+  }
+
+  // Quem esta logado: id, e-mail e perfil vem do TOKEN; o nome vem dos dados de exibicao
   usuarioLogado(): UserResponse | null {
-    return this.usuario;
+    const payload = this.lerToken();
+    if (!payload) return null;
+
+    return {
+      id: payload.id,
+      name: this.dadosExibicao?.name ?? payload.sub,
+      email: payload.sub,
+      role: payload.role
+    };
   }
 
+  // Logado = tem token valido e ainda nao expirado. Token vencido limpa a sessao.
   estaLogado(): boolean {
-    return this.usuario !== null;
+    return this.lerToken() !== null;
   }
 
   temPerfil(...perfis: string[]): boolean {
-    return this.usuario !== null && perfis.includes(this.usuario.role);
+    const payload = this.lerToken();
+    return payload !== null && perfis.includes(payload.role);
   }
 
   isLab(): boolean {
@@ -72,14 +91,33 @@ export class AuthService {
     return this.temPerfil('STUDENT');
   }
 
-  private lerDoStorage(): UserResponse | null {
+  // Decodifica o token (jwt-decode so le o conteudo; quem VALIDA a assinatura e o backend)
+  private lerToken(): TokenPayload | null {
+    const token = this.getToken();
+    if (!token) return null;
+
+    try {
+      const payload = jwtDecode<TokenPayload>(token);
+      // exp esta em segundos; Date.now() em milissegundos
+      if (payload.exp * 1000 <= Date.now()) {
+        this.logout();
+        return null;
+      }
+      return payload;
+    } catch {
+      // Token corrompido: descarta e trata como nao logado
+      this.logout();
+      return null;
+    }
+  }
+
+  private lerDadosExibicao(): Pick<UserResponse, 'name' | 'email'> | null {
     const texto = localStorage.getItem(CHAVE_USUARIO);
     if (!texto) return null;
 
     try {
-      return JSON.parse(texto) as UserResponse;
+      return JSON.parse(texto);
     } catch {
-      // Valor corrompido na gaveta: descarta e trata como não logado
       localStorage.removeItem(CHAVE_USUARIO);
       return null;
     }

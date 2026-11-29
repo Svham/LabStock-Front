@@ -40,7 +40,7 @@ export class MylendingsComponent implements OnInit {
     this.carregando = true;
     this.erro = '';
 
-    this.lendingService.listarPorAluno(aluno.id).subscribe({
+    this.lendingService.listarPorAluno().subscribe({
       next: (res) => {
         // Os mais recentes primeiro
         this.emprestimos = [...res.data].sort((a, b) => b.createdAt.localeCompare(a.createdAt));
