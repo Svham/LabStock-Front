@@ -21,6 +21,11 @@ export class UserService {
     return this.http.get<ApiResponse<User[]>>(this.baseUrl, { params });
   }
 
+  // Qualquer usuario logado pode ver os professores (o aluno escolhe um ao pedir emprestimo)
+  listarProfessores(): Observable<ApiResponse<User[]>> {
+    return this.http.get<ApiResponse<User[]>>(`${this.baseUrl}/teachers`);
+  }
+
   alterarRole(id: number, role: string): Observable<ApiResponse<User>> {
     return this.http.put<ApiResponse<User>>(`${this.baseUrl}/${id}/role`, { role });
   }

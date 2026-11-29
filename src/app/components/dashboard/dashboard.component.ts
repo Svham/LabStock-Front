@@ -104,7 +104,7 @@ export class DashboardComponent implements OnInit {
   private carregarMeusEmprestimos(): void {
     if (!this.usuario) return;
 
-    this.lendingService.listarPorAluno(this.usuario.id).subscribe({
+    this.lendingService.listarPorAluno().subscribe({
       next: (res) => {
         this.meusPendentes = res.data.filter(e => e.status === LendingStatus.PENDING).length;
         // Aprovado e ainda não devolvido = o item está comigo agora
